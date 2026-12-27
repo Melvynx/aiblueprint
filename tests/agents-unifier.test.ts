@@ -57,6 +57,7 @@ describe("unifyAgentsConfiguration", () => {
 
     expect(await fs.readFile(path.join(root, ".agents/AGENTS.md"), "utf-8")).toBe("shared instructions");
     expect((await fs.lstat(path.join(root, ".claude/CLAUDE.md"))).isSymbolicLink()).toBe(true);
+    expect(await fs.realpath(path.join(root, ".claude/CLAUDE.md"))).toBe(await fs.realpath(path.join(root, ".agents/AGENTS.md")));
     expect((await fs.lstat(path.join(root, ".codex/AGENTS.md"))).isSymbolicLink()).toBe(true);
     expect((await fs.lstat(path.join(root, ".cursor/AGENTS.md"))).isSymbolicLink()).toBe(true);
 
@@ -166,18 +167,16 @@ describe("unifyAgentsConfiguration", () => {
   });
 
   it("imports repository tool instruction files into .agents and links tool paths back", async () => {
-    await fs.outputFile(path.join(root, ".claude/CLAUDE.md"), "shared instructions");
     await fs.outputFile(path.join(root, ".codex/AGENTS.md"), "shared instructions");
+    await fs.outputFile(path.join(root, ".agents/AGENTS.md"), "shared instructions");
     await fs.outputFile(path.join(root, ".cursor/AGENTS.md"), "cursor instructions");
 
     const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
 
     expect(await fs.readFile(path.join(root, ".agents/AGENTS.md"), "utf-8")).toBe("shared instructions");
     expect(await fs.readFile(path.join(root, ".agents/AGENTS--cursor-instructions.md"), "utf-8")).toBe("cursor instructions");
-    expect((await fs.lstat(path.join(root, ".claude/CLAUDE.md"))).isSymbolicLink()).toBe(true);
     expect((await fs.lstat(path.join(root, ".codex/AGENTS.md"))).isSymbolicLink()).toBe(true);
     expect((await fs.lstat(path.join(root, ".cursor/AGENTS.md"))).isSymbolicLink()).toBe(true);
-    expect(await fs.realpath(path.join(root, ".claude/CLAUDE.md"))).toBe(await fs.realpath(path.join(root, ".agents/AGENTS.md")));
     expect(await fs.realpath(path.join(root, ".codex/AGENTS.md"))).toBe(await fs.realpath(path.join(root, ".agents/AGENTS.md")));
     expect(await fs.realpath(path.join(root, ".cursor/AGENTS.md"))).toBe(await fs.realpath(path.join(root, ".agents/AGENTS.md")));
     expect(result.duplicates).toContainEqual(expect.objectContaining({
@@ -192,39 +191,110 @@ describe("unifyAgentsConfiguration", () => {
     }));
   });
 
-  it("symlinks CLAUDE.md to existing AGENTS.md in project mode without creating empty folders", async () => {
+  it("never creates a project CLAUDE.md next to an existing AGENTS.md and creates no empty folders", async () => {
     await fs.writeFile(path.join(root, "AGENTS.md"), "# Project Agents\n", "utf-8");
 
     const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
 
-    expect((await fs.lstat(path.join(root, "CLAUDE.md"))).isSymbolicLink()).toBe(true);
-    expect(await fs.realpath(path.join(root, "CLAUDE.md"))).toBe(await fs.realpath(path.join(root, "AGENTS.md")));
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(await fs.pathExists(path.join(root, ".claude/CLAUDE.md"))).toBe(false);
     expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Project Agents\n");
     expect(await fs.pathExists(path.join(root, ".agents/skills"))).toBe(false);
     expect(await fs.pathExists(path.join(root, ".agents/agents"))).toBe(false);
     expect(await fs.pathExists(path.join(root, ".agents/rules"))).toBe(false);
     expect(await fs.pathExists(path.join(root, ".codex"))).toBe(false);
     expect(result.instructionIndex?.indexedRules).toEqual([]);
-    expect(result.linked).toContainEqual(expect.objectContaining({
-      category: "instructions",
-      from: path.join(root, "CLAUDE.md"),
-      to: path.join(root, "AGENTS.md"),
-    }));
+    expect(result.linked.map((entry) => path.basename(entry.from))).not.toContain("CLAUDE.md");
+    expect(result.migratedClaudeInstructions).toEqual([]);
   });
 
-  it("previews CLAUDE.md symlink for an existing project AGENTS.md without mutating files", async () => {
+  it("renames a lone project CLAUDE.md to AGENTS.md", async () => {
+    await fs.writeFile(path.join(root, "CLAUDE.md"), "# Claude Only\n", "utf-8");
+
+    const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
+
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Claude Only\n");
+    expect(result.migratedClaudeInstructions).toEqual([
+      expect.objectContaining({
+        from: path.join(root, "CLAUDE.md"),
+        to: path.join(root, "AGENTS.md"),
+        action: "renamed",
+      }),
+    ]);
+    expect(result.warnings).toEqual([]);
+    expect(await fs.readFile(path.join(result.backupPath!, "CLAUDE.md"), "utf-8")).toBe("# Claude Only\n");
+  });
+
+  it("removes a project CLAUDE.md symlink that points to AGENTS.md", async () => {
     await fs.writeFile(path.join(root, "AGENTS.md"), "# Project Agents\n", "utf-8");
+    await fs.symlink("AGENTS.md", path.join(root, "CLAUDE.md"));
+
+    const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
+
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Project Agents\n");
+    expect(result.migratedClaudeInstructions).toEqual([
+      expect.objectContaining({ from: path.join(root, "CLAUDE.md"), action: "removed-symlink" }),
+    ]);
+    expect(result.migratedClaudeInstructions[0].movedToBackup).toBeUndefined();
+  });
+
+  it("keeps AGENTS.md and warns when a different project CLAUDE.md is merged", async () => {
+    await fs.writeFile(path.join(root, "AGENTS.md"), "# Agent Guide\n", "utf-8");
+    await fs.writeFile(path.join(root, "CLAUDE.md"), "# Claude Guide\n", "utf-8");
+
+    const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
+
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    const agents = await fs.readFile(path.join(root, "AGENTS.md"), "utf-8");
+    expect(agents.startsWith("# Agent Guide")).toBe(true);
+    expect(agents).toContain("## Previous Claude Instructions\n\n# Claude Guide");
+    expect(result.migratedClaudeInstructions).toEqual([
+      expect.objectContaining({ from: path.join(root, "CLAUDE.md"), action: "merged" }),
+    ]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain(path.join(root, "CLAUDE.md"));
+  });
+
+  it("drops an identical project CLAUDE.md without duplicating content", async () => {
+    await fs.writeFile(path.join(root, "AGENTS.md"), "# Same\n", "utf-8");
+    await fs.writeFile(path.join(root, "CLAUDE.md"), "# Same\n", "utf-8");
+
+    const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
+
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Same\n");
+    expect(result.migratedClaudeInstructions[0].action).toBe("duplicate");
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("folds a project .claude/CLAUDE.md into AGENTS.md instead of linking it", async () => {
+    await fs.outputFile(path.join(root, ".claude/CLAUDE.md"), "# Dot Claude\n");
+
+    const result = await unifyAgentsConfiguration({ folder: root, scope: "repository" });
+
+    expect(await fs.pathExists(path.join(root, ".claude/CLAUDE.md"))).toBe(false);
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Dot Claude\n");
+    expect(result.migratedClaudeInstructions).toEqual([
+      expect.objectContaining({ from: path.join(root, ".claude/CLAUDE.md"), action: "renamed" }),
+    ]);
+    expect(await fs.pathExists(path.join(result.backupPath!, ".claude/CLAUDE.md"))).toBe(true);
+  });
+
+  it("previews project CLAUDE.md migration without mutating files", async () => {
+    await fs.writeFile(path.join(root, "AGENTS.md"), "# Project Agents\n", "utf-8");
+    await fs.writeFile(path.join(root, "CLAUDE.md"), "# Claude Guide\n", "utf-8");
 
     const result = await previewAgentsConfiguration({ folder: root, scope: "repository" });
 
     expect(result.instructionIndex?.agentsPath).toBe(path.join(root, "AGENTS.md"));
-    expect(result.instructionIndex?.indexedRules).toEqual([]);
-    expect(result.linked).toContainEqual(expect.objectContaining({
-      category: "instructions",
-      from: path.join(root, "CLAUDE.md"),
-      to: path.join(root, "AGENTS.md"),
-    }));
-    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
+    expect(result.migratedClaudeInstructions).toEqual([
+      expect.objectContaining({ from: path.join(root, "CLAUDE.md"), action: "merged" }),
+    ]);
+    expect(await fs.readFile(path.join(root, "CLAUDE.md"), "utf-8")).toBe("# Claude Guide\n");
+    expect(await fs.readFile(path.join(root, "AGENTS.md"), "utf-8")).toBe("# Project Agents\n");
     expect(await fs.pathExists(path.join(root, ".agents"))).toBe(false);
   });
 
@@ -248,7 +318,7 @@ describe("unifyAgentsConfiguration", () => {
     expect(result.backupPath ? await fs.pathExists(result.backupPath) : false).toBe(false);
   });
 
-  it("unifies repository rules and memories, indexes them in AGENTS.md, and symlinks CLAUDE.md", async () => {
+  it("unifies repository rules and memories, indexes them in AGENTS.md, and folds CLAUDE.md into it", async () => {
     await writeSkill(
       root,
       ".claude/skills",
@@ -276,7 +346,7 @@ describe("unifyAgentsConfiguration", () => {
       .toBe("Review with .agents/skills/uses-claude-paths");
 
     expect((await fs.lstat(path.join(root, ".claude/rules"))).isSymbolicLink()).toBe(true);
-    expect((await fs.lstat(path.join(root, "CLAUDE.md"))).isSymbolicLink()).toBe(true);
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
 
     const agentsIndex = await fs.readFile(path.join(root, "AGENTS.md"), "utf-8");
     expect(agentsIndex).toContain("# Project Guide");
@@ -465,5 +535,6 @@ describe("unifyAgentsConfiguration", () => {
     expect(agentsIndex).toContain("# Claude Guide");
     expect(agentsIndex.match(/## Rules/g)).toHaveLength(1);
     expect(agentsIndex.match(/AIBLUEPRINT:RULES:START/g)).toHaveLength(1);
+    expect(await fs.pathExists(path.join(root, "CLAUDE.md"))).toBe(false);
   });
 });

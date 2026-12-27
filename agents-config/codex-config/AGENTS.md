@@ -1,5 +1,3 @@
-## Deletion Safety
+# Deletion safety
 
-- **NEVER use `rm -rf`** - destructive and unrecoverable
-- Use `trash` instead: `trash folder-name` or `trash file.txt`
-  - Works like `rm -rf` but moves to Trash so files can be recovered
+Use `trash <path>` for files and directories. Never permanently delete them.

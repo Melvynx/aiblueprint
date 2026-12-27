@@ -61,6 +61,15 @@ interface LinkedContainer {
   movedToBackup?: string;
 }
 
+export type ClaudeInstructionMigrationAction = "renamed" | "merged" | "duplicate" | "removed-symlink";
+
+interface MigratedClaudeInstruction {
+  from: string;
+  to: string;
+  action: ClaudeInstructionMigrationAction;
+  movedToBackup?: string;
+}
+
 export interface AgentsUnifyResult {
   rootDir: string;
   agentsDir: string;
@@ -72,9 +81,10 @@ export interface AgentsUnifyResult {
   linked: LinkedContainer[];
   alreadyLinked: LinkedContainer[];
   skipped: { category: UnifiedAgentCategory; path: string; reason: string }[];
+  migratedClaudeInstructions: MigratedClaudeInstruction[];
+  warnings: string[];
   instructionIndex: {
     agentsPath: string;
-    claudePath: string;
     indexedRules: string[];
   } | null;
 }
@@ -203,7 +213,16 @@ function getContainerCandidates(options: FolderOptions, includeCodex = true): Co
 function getInstructionFileCandidates(options: FolderOptions, scope: AgentsUnifyScope): InstructionFileCandidate[] {
   const folders = resolveFolders(options);
   const cursorDir = path.join(folders.rootDir, ".cursor");
-  const linkToolInstructionsWhenMissing = scope === "global";
+  const isGlobal = scope === "global";
+  // Claude Code reads project AGENTS.md natively but does not load a global
+  // ~/.claude/AGENTS.md, so only the global scope keeps a CLAUDE.md link.
+  const claudeCandidates: InstructionFileCandidate[] = isGlobal
+    ? [{
+        label: "claude-instructions",
+        path: path.join(folders.claudeDir, "CLAUDE.md"),
+        linkWhenMissing: true,
+      }]
+    : [];
 
   return uniqueByPath([
     {
@@ -211,15 +230,11 @@ function getInstructionFileCandidates(options: FolderOptions, scope: AgentsUnify
       path: path.join(folders.agentsDir, "AGENTS.md"),
       isDestination: true,
     },
-    {
-      label: "claude-instructions",
-      path: path.join(folders.claudeDir, "CLAUDE.md"),
-      linkWhenMissing: true,
-    },
+    ...claudeCandidates,
     {
       label: "codex-instructions",
       path: path.join(folders.codexDir, "AGENTS.md"),
-      linkWhenMissing: linkToolInstructionsWhenMissing,
+      linkWhenMissing: isGlobal,
       linkWhenParentExists: true,
     },
     {
@@ -1267,22 +1282,6 @@ function renderRulesIndexBlock(rules: RuleIndexEntry[]): string {
   return lines.join("\n");
 }
 
-async function readExistingInstructions(rootDir: string): Promise<string> {
-  const agentsPath = path.join(rootDir, "AGENTS.md");
-  const claudePath = path.join(rootDir, "CLAUDE.md");
-
-  const agentsContent = await fs.readFile(agentsPath, "utf-8").catch(() => null);
-  const claudeContent = await fs.readFile(claudePath, "utf-8").catch(() => null);
-  if (agentsContent !== null && claudeContent !== null && agentsContent.trim() !== claudeContent.trim()) {
-    return `${agentsContent.trimEnd()}\n\n## Previous Claude Instructions\n\n${claudeContent.trimStart()}`;
-  }
-
-  if (agentsContent !== null) return agentsContent;
-  if (claudeContent !== null) return claudeContent;
-
-  return "# Repository Instructions\n";
-}
-
 async function copyPathToBackup(result: AgentsUnifyResult, targetPath: string): Promise<string | null> {
   const stat = await fs.lstat(targetPath).catch(() => null);
   if (!stat) return null;
@@ -1313,45 +1312,117 @@ async function planPathBackup(result: AgentsUnifyResult, targetPath: string): Pr
   );
 }
 
-async function replaceWithFileSymlink(sourcePath: string, targetPath: string): Promise<void> {
-  await fs.ensureDir(path.dirname(targetPath));
-  const relativeSource = path.relative(path.dirname(targetPath), sourcePath) || path.basename(sourcePath);
-  await fs.symlink(relativeSource, targetPath, "file");
+interface LegacyClaudeInstruction {
+  path: string;
+  isSymlink: boolean;
+  pointsToAgents: boolean;
+  content: string | null;
 }
 
-async function ensureClaudeInstructionSymlink(
-  result: AgentsUnifyResult,
-  agentsPath: string,
+async function readLegacyClaudeInstruction(
   claudePath: string,
+  agentsPath: string,
+): Promise<LegacyClaudeInstruction | null> {
+  const stat = await fs.lstat(claudePath).catch(() => null);
+  if (!stat) return null;
+
+  const agentsRealPath = await realPathIfPossible(agentsPath);
+  const claudeRealPath = await realPathIfPossible(claudePath);
+  const pointsToAgents = stat.isSymbolicLink() &&
+    Boolean(agentsRealPath && claudeRealPath && samePath(agentsRealPath, claudeRealPath));
+
+  return {
+    path: claudePath,
+    isSymlink: stat.isSymbolicLink(),
+    pointsToAgents,
+    content: pointsToAgents ? null : await fs.readFile(claudePath, "utf-8").catch(() => null),
+  };
+}
+
+async function collectLegacyClaudeInstructions(
+  folders: ResolvedFolders,
+  agentsPath: string,
+): Promise<LegacyClaudeInstruction[]> {
+  const candidates = uniqueByPath([
+    { path: path.join(folders.rootDir, "CLAUDE.md") },
+    { path: path.join(folders.claudeDir, "CLAUDE.md") },
+  ]);
+  const legacy: LegacyClaudeInstruction[] = [];
+
+  for (const candidate of candidates) {
+    const entry = await readLegacyClaudeInstruction(candidate.path, agentsPath);
+    if (entry) legacy.push(entry);
+  }
+
+  return legacy;
+}
+
+/**
+ * Folds project CLAUDE.md files into AGENTS.md content. Claude Code ignores
+ * AGENTS.md when a CLAUDE.md sits next to it, so AGENTS.md must be the only
+ * project instruction file.
+ */
+function mergeLegacyClaudeInstructions(
+  agentsContent: string | null,
+  legacy: LegacyClaudeInstruction[],
+): { content: string | null; actions: ClaudeInstructionMigrationAction[] } {
+  let content = agentsContent;
+  const actions: ClaudeInstructionMigrationAction[] = [];
+
+  for (const entry of legacy) {
+    if (entry.pointsToAgents || entry.content === null) {
+      actions.push(entry.isSymlink ? "removed-symlink" : "duplicate");
+      continue;
+    }
+
+    const claudeContent = stripGeneratedRulesIndex(entry.content).trim();
+    if (content === null) {
+      content = entry.content;
+      actions.push("renamed");
+      continue;
+    }
+
+    if (claudeContent === "" || stripGeneratedRulesIndex(content).includes(claudeContent)) {
+      actions.push("duplicate");
+      continue;
+    }
+
+    content = `${content.trimEnd()}\n\n## Previous Claude Instructions\n\n${claudeContent}\n`;
+    actions.push("merged");
+  }
+
+  return { content, actions };
+}
+
+async function removeLegacyClaudeInstruction(
+  result: AgentsUnifyResult,
+  entry: LegacyClaudeInstruction,
+  action: ClaudeInstructionMigrationAction,
+  agentsPath: string,
   dryRun = false,
 ): Promise<void> {
-  const agentsRealPath = await realPathIfPossible(agentsPath);
-  const claudeStat = await fs.lstat(claudePath).catch(() => null);
+  const needsBackup = !entry.pointsToAgents;
+  let movedToBackup: string | undefined;
 
-  if (claudeStat?.isSymbolicLink()) {
-    const claudeRealPath = await realPathIfPossible(claudePath);
-    if (agentsRealPath && claudeRealPath && samePath(agentsRealPath, claudeRealPath)) {
-      return;
-    }
+  if (dryRun) {
+    movedToBackup = needsBackup ? (await planPathBackup(result, entry.path)) ?? undefined : undefined;
+  } else {
+    movedToBackup = needsBackup ? (await copyPathToBackup(result, entry.path)) ?? undefined : undefined;
+    await fs.remove(entry.path);
   }
 
-  if (claudeStat) {
-    if (dryRun) {
-      await planPathBackup(result, claudePath);
-    } else {
-      await copyPathToBackup(result, claudePath);
-      await fs.remove(claudePath);
-    }
-  }
-
-  if (!dryRun) {
-    await replaceWithFileSymlink(agentsPath, claudePath);
-  }
-  result.linked.push({
-    category: "instructions",
-    from: claudePath,
+  result.migratedClaudeInstructions.push({
+    from: entry.path,
     to: agentsPath,
+    action,
+    movedToBackup,
   });
+
+  if (action === "merged") {
+    result.warnings.push(
+      `${entry.path} differed from ${agentsPath}; its content was appended under "## Previous Claude Instructions". Review AGENTS.md and clean it up.`,
+    );
+  }
 }
 
 async function writeRepositoryInstructionIndex(
@@ -1362,7 +1433,6 @@ async function writeRepositoryInstructionIndex(
 ): Promise<void> {
   const rulesDir = path.join(folders.agentsDir, "rules");
   const agentsPath = path.join(folders.rootDir, "AGENTS.md");
-  const claudePath = path.join(folders.rootDir, "CLAUDE.md");
   const rulesDirExists = await pathExistsOrSymlink(rulesDir);
   const rules = includeRules && (dryRun || rulesDirExists)
     ? dryRun
@@ -1370,13 +1440,15 @@ async function writeRepositoryInstructionIndex(
       : await collectRuleIndexEntries(rulesDir, folders.rootDir)
     : [];
   const agentsExists = await pathExistsOrSymlink(agentsPath);
-  const claudeExists = await pathExistsOrSymlink(claudePath);
+  const legacyClaude = await collectLegacyClaudeInstructions(folders, agentsPath);
 
-  if (rules.length === 0 && !agentsExists && !claudeExists) {
+  if (rules.length === 0 && !agentsExists && legacyClaude.length === 0) {
     return;
   }
 
-  const existing = stripGeneratedRulesIndex(await readExistingInstructions(folders.rootDir));
+  const agentsContent = await fs.readFile(agentsPath, "utf-8").catch(() => null);
+  const merged = mergeLegacyClaudeInstructions(agentsContent, legacyClaude);
+  const existing = stripGeneratedRulesIndex(merged.content ?? "# Repository Instructions\n");
   const content = rules.length > 0
     ? `${existing}\n\n${renderRulesIndexBlock(rules)}\n`
     : `${existing.trimEnd()}\n`;
@@ -1396,11 +1468,13 @@ async function writeRepositoryInstructionIndex(
   if (!dryRun) {
     await fs.writeFile(agentsPath, content, "utf-8");
   }
-  await ensureClaudeInstructionSymlink(result, agentsPath, claudePath, dryRun);
+
+  for (const [index, entry] of legacyClaude.entries()) {
+    await removeLegacyClaudeInstruction(result, entry, merged.actions[index], agentsPath, dryRun);
+  }
 
   result.instructionIndex = {
     agentsPath,
-    claudePath,
     indexedRules: rules.map((rule) => rule.relativePath),
   };
 }
@@ -1532,6 +1606,8 @@ export async function unifyAgentsConfiguration(
     linked: [],
     alreadyLinked: [],
     skipped: [],
+    migratedClaudeInstructions: [],
+    warnings: [],
     instructionIndex: null,
   };
 

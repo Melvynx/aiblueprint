@@ -23,7 +23,7 @@ npx aiblueprint-cli@latest agents config unify sessions
 | Mode | Dossier par défaut | Ce que ça fait |
 | ---- | -------------- | ------------ |
 | `global` | `$HOME` | Importe les fichiers d'instructions globaux, skills et agents depuis les chemins Claude, Codex, Cursor, OpenCode et Factory vers `~/.agents`, puis relie les chemins des outils à la source partagée. |
-| `projects` | Dossier de travail courant | Alias du mode repository. Importe les fichiers d'instructions, skills, agents, rules et memories locaux au projet dans `.agents`, crée uniquement les dossiers de catégories nécessaires, relie `.claude/rules` vers `.agents/rules`, crée `AGENTS.md`, et symlink `CLAUDE.md` vers ce fichier. |
+| `projects` | Dossier de travail courant | Alias du mode repository. Importe les fichiers d'instructions, skills, agents, rules et memories locaux au projet dans `.agents`, crée uniquement les dossiers de catégories nécessaires, relie `.claude/rules` vers `.agents/rules`, crée `AGENTS.md`, et y intègre tout `CLAUDE.md` du projet pour que `AGENTS.md` soit le seul fichier d'instructions. |
 | `repository` | Dossier de travail courant | Même comportement que `projects`. Conservé comme nom technique explicite pour la config locale au repo. |
 
 Utilise `--folder <path>` avec n'importe quel mode pour cibler une racine précise.
@@ -62,8 +62,8 @@ npx aiblueprint-cli@latest agents unify projects
 
 Ça va :
 
-1. Déplacer `.claude/CLAUDE.md`, `.codex/AGENTS.md` et `.cursor/AGENTS.md`
-   vers `.agents/AGENTS.md`, et préserver les conflits avec une copie suffixée.
+1. Déplacer `.codex/AGENTS.md` et `.cursor/AGENTS.md` vers `.agents/AGENTS.md`,
+   et préserver les conflits avec une copie suffixée.
 2. Déplacer les skills réutilisables vers `.agents/skills`.
 3. Déplacer les agents Markdown vers `.agents/agents`.
 4. Déplacer les rules et notes de mémoire vers `.agents/rules`.
@@ -72,8 +72,13 @@ npx aiblueprint-cli@latest agents unify projects
    `.agents/agents`.
 6. Créer des symlinks de compatibilité pour que les outils existants
    continuent de lire les dossiers partagés.
-7. Générer un index de rules `AGENTS.md` et faire pointer `CLAUDE.md` vers
-   cet index.
+7. Générer un index de rules `AGENTS.md` et supprimer les `CLAUDE.md` du
+   projet. Claude Code lit `AGENTS.md` nativement mais l'ignore quand un
+   `CLAUDE.md` est à côté. Un `CLAUDE.md` seul est renommé en `AGENTS.md`, un
+   `CLAUDE.md` différent est ajouté à `AGENTS.md` sous
+   `## Previous Claude Instructions` (avec un warning), et un symlink
+   `CLAUDE.md` vers `AGENTS.md` est supprimé. Pareil pour `.claude/CLAUDE.md`.
+   Les originaux sont sauvegardés.
 
 Si un projet n'a ni skills, ni agents, ni rules, la commande ne crée pas de
 dossiers vides `.agents/skills`, `.agents/agents` ou `.agents/rules`. Le mode
@@ -93,6 +98,8 @@ npx aiblueprint-cli@latest agents unify global
 1. Importer `.claude/CLAUDE.md`, `.codex/AGENTS.md`, `.cursor/AGENTS.md`, les skills et les agents dans `~/.agents`.
 2. Ignorer les doublons et renommer les fichiers en cas de conflit.
 3. Créer des symlinks retour pour que les outils existants continuent de marcher.
+   `~/.claude/CLAUDE.md` reste un symlink vers `~/.agents/AGENTS.md`, car
+   Claude Code ne charge pas de `~/.claude/AGENTS.md` global.
 4. Backup de la source avant de déplacer quoi que ce soit.
 5. Rendre les agents partagés au format TOML Codex.
 

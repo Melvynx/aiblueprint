@@ -6,6 +6,7 @@ import {
   unifyAgentsConfiguration,
   type AgentsUnifyResult,
   type AgentsUnifyScope,
+  type ClaudeInstructionMigrationAction,
   type UnifiedAgentCategory,
 } from "../lib/agents-unifier.js";
 import { renderCodexAgentsFromMarkdown } from "../lib/codex-agents-renderer.js";
@@ -81,6 +82,29 @@ function countByCategory(
   return result[key].filter((entry) => entry.category === category).length;
 }
 
+const CLAUDE_MIGRATION_LABELS: Record<ClaudeInstructionMigrationAction, string> = {
+  renamed: "renamed to AGENTS.md",
+  merged: "merged into AGENTS.md",
+  duplicate: "already in AGENTS.md, removed",
+  "removed-symlink": "symlink removed",
+};
+
+function formatClaudeMigrations(result: AgentsUnifyResult): string[] {
+  return result.migratedClaudeInstructions.map((entry) => (
+    entry.movedToBackup
+      ? `${entry.from}: ${CLAUDE_MIGRATION_LABELS[entry.action]} (backup: ${entry.movedToBackup})`
+      : `${entry.from}: ${CLAUDE_MIGRATION_LABELS[entry.action]}`
+  ));
+}
+
+function printWarnings(result: AgentsUnifyResult) {
+  if (result.warnings.length === 0) return;
+  console.log(chalk.yellow("\nWarnings:"));
+  for (const warning of result.warnings) {
+    console.log(chalk.yellow(`  ${warning}`));
+  }
+}
+
 function printCategorySummary(result: AgentsUnifyResult, category: UnifiedAgentCategory) {
   const imported = countByCategory(result, "imported", category);
   const duplicates = countByCategory(result, "duplicates", category);
@@ -120,7 +144,6 @@ function printAgentsUnifyPreview(result: AgentsUnifyResult) {
   }
   if (result.instructionIndex) {
     console.log(chalk.gray(`  AGENTS.md rules index: ${result.instructionIndex.indexedRules.length} rules`));
-    console.log(chalk.gray(`  CLAUDE.md symlink target: ${result.instructionIndex.agentsPath}`));
   }
 
   printPreviewList(
@@ -143,6 +166,8 @@ function printAgentsUnifyPreview(result: AgentsUnifyResult) {
     "Skipped duplicates",
     result.duplicates.map((entry) => `${entry.from} (kept: ${entry.keptAs})`),
   );
+  printPreviewList("Project CLAUDE.md files to fold into AGENTS.md", formatClaudeMigrations(result));
+  printWarnings(result);
 }
 
 async function confirmUnify(): Promise<boolean> {
@@ -217,12 +242,16 @@ export async function agentsUnifyCommand(params: AgentsUnifyCommandParams = {}) 
           `  rules index: ${result.instructionIndex.indexedRules.length} rules indexed in ${result.instructionIndex.agentsPath}`,
         ),
       );
-      console.log(chalk.gray(`  Claude instructions: ${result.instructionIndex.claudePath}`));
+    }
+    for (const migration of formatClaudeMigrations(result)) {
+      console.log(chalk.gray(`  CLAUDE.md ${migration}`));
     }
 
     if (result.backupPath) {
       console.log(chalk.gray(`  Source backups: ${result.backupPath}`));
     }
+
+    printWarnings(result);
 
     if (result.skipped.length > 0) {
       console.log(chalk.yellow("\nSkipped paths:"));

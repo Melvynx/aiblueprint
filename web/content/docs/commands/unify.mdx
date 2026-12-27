@@ -23,7 +23,7 @@ npx aiblueprint-cli@latest agents config unify sessions
 | Mode | Default folder | What it does |
 | ---- | -------------- | ------------ |
 | `global` | `$HOME` | Imports global instruction files, skills, and agents from Claude, Codex, Cursor, OpenCode, and Factory paths into `~/.agents`, then links tool paths back to the shared source. |
-| `projects` | Current working directory | Alias for repository mode. Imports project-local instruction files, skills, agents, rules, and memories into `.agents`, creates only the needed category folders, links `.claude/rules` back to `.agents/rules`, creates `AGENTS.md`, and symlinks `CLAUDE.md` to it. |
+| `projects` | Current working directory | Alias for repository mode. Imports project-local instruction files, skills, agents, rules, and memories into `.agents`, creates only the needed category folders, links `.claude/rules` back to `.agents/rules`, creates `AGENTS.md`, and folds any project `CLAUDE.md` into it so `AGENTS.md` is the only instruction file. |
 | `repository` | Current working directory | Same behavior as `projects`. Kept as the explicit technical name for repo-local configuration. |
 
 Use `--folder <path>` with any mode to target a specific root.
@@ -60,8 +60,8 @@ npx aiblueprint-cli@latest agents unify projects
 
 It will:
 
-1. Move `.claude/CLAUDE.md`, `.codex/AGENTS.md`, and `.cursor/AGENTS.md`
-   into `.agents/AGENTS.md`, preserving conflicts with a suffixed copy.
+1. Move `.codex/AGENTS.md` and `.cursor/AGENTS.md` into `.agents/AGENTS.md`,
+   preserving conflicts with a suffixed copy.
 2. Move reusable skills into `.agents/skills`.
 3. Move Markdown agents into `.agents/agents`.
 4. Move rules and memory notes into `.agents/rules`.
@@ -69,7 +69,12 @@ It will:
    `.claude/rules` or `.cursor/agents` to `.agents/rules` and `.agents/agents`.
 6. Create compatibility symlinks so existing tools keep reading the shared
    folders.
-7. Generate an `AGENTS.md` rules index and make `CLAUDE.md` point to it.
+7. Generate an `AGENTS.md` rules index and remove project `CLAUDE.md` files.
+   Claude Code reads `AGENTS.md` natively but ignores it when a `CLAUDE.md`
+   sits next to it. A lone `CLAUDE.md` is renamed to `AGENTS.md`, a different
+   one is appended to `AGENTS.md` under `## Previous Claude Instructions`
+   (with a warning), and a `CLAUDE.md` symlink to `AGENTS.md` is deleted.
+   The same applies to `.claude/CLAUDE.md`. Originals are backed up.
 
 If a project has no skills, agents, or rules, the command does not create empty
 `.agents/skills`, `.agents/agents`, or `.agents/rules` folders. Project mode
@@ -88,7 +93,9 @@ It will:
 
 1. Import `.claude/CLAUDE.md`, `.codex/AGENTS.md`, `.cursor/AGENTS.md`, skills, and agents into `~/.agents`.
 2. Skip duplicates and rename files when there is a conflict.
-3. Create symlinks back so existing tools keep working.
+3. Create symlinks back so existing tools keep working. `~/.claude/CLAUDE.md`
+   stays a symlink to `~/.agents/AGENTS.md`, because Claude Code does not load
+   a global `~/.claude/AGENTS.md`.
 4. Back up the source before moving anything.
 5. Render shared agents into Codex TOML format.
 
