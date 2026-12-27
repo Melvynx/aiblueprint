@@ -30,7 +30,7 @@ function iconName(slug: string): string {
     [/animate|video|tella/, "clapperboard"],
     [/design|style|interface|shadcn|mobile-dialog/, "palette"],
     [/copy|grammar|article|prompt|clarify/, "pen-line"],
-    [/mail|lumail|frontapp/, "mail"],
+    [/mail|lumail/, "mail"],
     [/auth|security|safe-ship/, "shield-check"],
     [/database|postgres|convex/, "database"],
     [/cloudflare|deploy|appstore/, "cloud-upload"],

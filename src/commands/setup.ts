@@ -122,7 +122,7 @@ export async function setupCommand(params: SetupCommandParams = {}) {
             },
             {
               value: "aiblueprintSkills",
-              name: "AIBlueprint skills - Pre-built skills (apex, grill-me, audit-test, etc.)",
+              name: "AIBlueprint skills - The essentials (grill-me, find-docs, skill-manager, use-style)",
               checked: true,
             },
             {

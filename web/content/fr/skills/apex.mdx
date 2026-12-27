@@ -2,10 +2,10 @@
 title: Apex
 description: "Boucle adaptative Analyze → Plan → Execute → eXamine avec checkpoints et preuve."
 keywords: ["apex"]
-pro: false
+pro: true
 ---
 
-`apex` est le workflow d'implémentation structuré du lot gratuit. Il adapte plan, délégation, revue et preuve à la requête au lieu d'un pipeline fixe.
+`apex` est le workflow d'implémentation structuré de Premium. Il adapte plan, délégation, revue et preuve à la requête au lieu d'un pipeline fixe.
 
 ## Invoquer
 
@@ -21,17 +21,13 @@ $apex -a -x
 
 ## Installer
 
-Inclus dans le lot gratuit :
+Inclus dans Premium. Installe ou rafraîchis avec :
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Installer uniquement ce skill :
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill apex
-```
+Voir [Configuration Premium](/commands/pro-setup).
 
 ## Voir aussi
 

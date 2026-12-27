@@ -2,7 +2,7 @@
 title: Audit Memories
 description: "Manual audit of agent-facing project Markdown against current project truth."
 keywords: ["audit-memories"]
-pro: false
+pro: true
 ---
 
 `audit-memories` is explicit-only. It audits and cleans agent-facing Markdown in the current project. Never selected implicitly.
@@ -21,14 +21,10 @@ $audit-memories
 
 ## Install
 
-Included in the free bundle:
+Included in Premium. Install or refresh with:
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Install only this skill:
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill audit-memories
-```
+See [Premium setup](/commands/pro-setup).

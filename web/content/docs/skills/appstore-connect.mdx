@@ -2,7 +2,7 @@
 title: App Store Connect
 description: "Drive App Store Connect through the asc CLI, including TestFlight shipping."
 keywords: ["appstore-connect"]
-pro: false
+pro: true
 ---
 
 `appstore-connect` talks to App Store Connect via `asc`: apps, builds, TestFlight, testers, reviews, sales, metadata, IAP, signing, and submissions.
@@ -21,14 +21,10 @@ $appstore-connect testflight
 
 ## Install
 
-Included in the free bundle:
+Included in Premium. Install or refresh with:
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Install only this skill:
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill appstore-connect
-```
+See [Premium setup](/commands/pro-setup).

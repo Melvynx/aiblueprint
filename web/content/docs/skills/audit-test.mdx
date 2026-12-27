@@ -2,7 +2,7 @@
 title: Audit Test
 description: "Gate new tests at write time and prune low-value, implementation-coupled, or duplicate ones."
 keywords: ["audit-test", "tests"]
-pro: false
+pro: true
 ---
 
 `audit-test` holds every test to one value bar: it must protect behavior, a credible regression, or an independent contract. It gates new tests and audits existing ones.
@@ -25,14 +25,10 @@ Adapted from [OpenClaw](https://github.com/openclaw/openclaw) (MIT).
 
 ## Install
 
-Included in the free bundle:
+Included in Premium. Install or refresh with:
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Install only this skill:
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill audit-test
-```
+See [Premium setup](/commands/pro-setup).

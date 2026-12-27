@@ -6,6 +6,14 @@ Supercharge Claude Code and Codex with security hooks, reusable skills, a lightw
 
 ## 🚀 Quick Start
 
+Give this sentence to Claude Code or Codex:
+
+```text
+Lance le skill ai.melvynx.dev/p/aiblueprint
+```
+
+Or run the setup yourself:
+
 ```bash
 # Run setup (no installation required)
 npx aiblueprint-cli@latest agents setup
@@ -15,8 +23,8 @@ npx aiblueprint-cli@latest agents setup
 
 - **🛡️ Security** - Command validation hooks blocking dangerous operations
 - **📊 Statusline** - Git status and session context display
-- **🤖 Skills** - 30+ reusable workflow skills
-- **🎭 Agents** - 3 specialized AI agents for codebase exploration
+- **🤖 Skills** - Only the essentials: `grill-me`, `find-docs`, `skill-manager`, `use-style`
+- **🎭 Agents** - Small agents to explore code, docs and the web
 - **⚡ Scripts** - Built-in statusline utilities
 - **🧩 Mods** - Claude Code function-hook mods (usage band, skills sync)
 
@@ -104,11 +112,12 @@ npx aiblueprint-cli@latest agents config unify sessions
 The free configuration ships the skills listed in the catalog below. The CLI
 installs every directory under `agents-config/skills/`.
 
-### Agents (3 Specialized)
+### Agents
 
 - **explore-codebase** - Code discovery and analysis
-- **Snipper** - Fast code modifications
+- **explore-docs** - Library documentation lookup
 - **websearch** - Quick web research
+- **action** - Runs small checks in batches
 
 ### Mods
 
@@ -133,10 +142,10 @@ Install skills directly into `~/.claude/skills/`:
 npx skills@latest add melvynx/aiblueprint
 
 # Install a single skill
-npx skills add Melvynx/aiblueprint --skill app-icon
+npx skills add Melvynx/aiblueprint --skill find-docs
 
 # Install multiple skills
-npx skills add Melvynx/aiblueprint --skill rules-manager
+npx skills add Melvynx/aiblueprint --skill use-style
 npx skills add Melvynx/aiblueprint --skill skill-manager
 ```
 
@@ -144,20 +153,10 @@ npx skills add Melvynx/aiblueprint --skill skill-manager
 
 | Skill | Description |
 |-------|-------------|
-| `agents-manager` | Create and orchestrate Claude Code agents |
-| `apex` | Structured implementation workflow |
-| `app-icon` | Generate and prepare app icons |
-| `appstore-connect` | Manage App Store Connect workflows |
-| `arena` | Make sub-agents compete until one solution survives |
-| `audit-memories` | Manually audit and clean project agent documentation |
-| `audit-skills` | Manually audit skill usage, invocation controls, duplicates, and scope |
-| `audit-test` | Gate new tests and prune low-value, implementation-coupled ones |
-| `grill-me` | Stress-test a plan with focused questions |
-| `hooks-manager` | Create and debug Claude Code hooks |
-| `environments-manager` | Set up per-worktree agent environments |
-| `rules-manager` | Create and maintain agent rule files |
-| `skill-manager` | Manage skills and rules across Claude Code, Codex, and Cursor |
-| `use-style` | Apply named UI style guides before implementation |
+| `grill-me` | Sharpen a plan with rounds of questions before you build (runs `grilling`) |
+| `find-docs` | Read the current docs of a library before answering or coding |
+| `skill-manager` | Create, edit and prune skills and project rules |
+| `use-style` | Apply a named visual style before any UI work |
 
 ## 🤖 Assistant Pro
 

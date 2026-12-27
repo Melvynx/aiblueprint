@@ -71,7 +71,7 @@ Le pattern qui scale, c'est un routeur. Laisse `animate` invocable. Désactive c
 
 ## Audite, puis clean
 
-AIBlueprint livre `$audit-memories` et `$audit-skills` en utilitaires explicit-only. Ils ne tournent pas tant que tu ne les invoques pas.
+AIBlueprint Premium livre `$audit-memories` et `$audit-skills` en utilitaires explicit-only. Ils ne tournent pas tant que tu ne les invoques pas.
 
 `$audit-memories` lit le Markdown destiné aux agents dans le projet courant et rend keep / update / merge / delete par fichier. Sur la run Lumail : 129 fichiers, environ 85 % en delete. Hits typiques : une commande de seed annoncée dans `AGENTS.md` absente de `package.json`, des composants documentés qui n'existent plus, des pages de contexte sans usage actuel.
 

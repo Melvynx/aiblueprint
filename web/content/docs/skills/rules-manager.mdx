@@ -2,7 +2,7 @@
 title: Rules Manager
 description: "Maintain AGENTS.md and modular .agents/rules files."
 keywords: ["rules-manager"]
-pro: false
+pro: true
 ---
 
 `rules-manager` keeps `AGENTS.md` and `.agents/rules/` minimal, specific, and discoverable. Two-tier: the index is always loaded; rule files load on demand.
@@ -21,14 +21,10 @@ $rules-manager
 
 ## Install
 
-Included in the free bundle:
+Included in Premium. Install or refresh with:
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Install only this skill:
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill rules-manager
-```
+See [Premium setup](/commands/pro-setup).

@@ -2,7 +2,7 @@
 title: Environments Manager
 description: "Per-worktree agent environments for Claude Code, Cursor, or Codex."
 keywords: ["environments-manager"]
-pro: false
+pro: true
 ---
 
 `environments-manager` sets up isolated agent environments per git worktree so Claude, Cursor, and Codex do not leak state across checkouts.
@@ -21,14 +21,10 @@ $environments-manager
 
 ## Install
 
-Included in the free bundle:
+Included in Premium. Install or refresh with:
 
 ```bash
-npx aiblueprint-cli@latest agents setup
+npx aiblueprint-cli@latest agents pro setup
 ```
 
-Install only this skill:
-
-```bash
-npx skills@latest add Melvynx/aiblueprint --skill environments-manager
-```
+See [Premium setup](/commands/pro-setup).

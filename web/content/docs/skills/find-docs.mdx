@@ -1,0 +1,34 @@
+---
+title: Find Docs
+description: "Read the current documentation before answering or coding."
+keywords: ["find-docs", "context7"]
+pro: false
+---
+
+`find-docs` fetches the current documentation of a library, framework or API through Context7, so the agent stops guessing from old training data.
+
+## Invoke
+
+```bash
+$find-docs
+```
+
+## What it does
+
+- Finds the library, then reads only the pages that answer the question.
+- Uses the version you name, when that version is available.
+- Tells you when the Context7 quota is used up instead of answering from memory.
+
+## Install
+
+Included in the free bundle:
+
+```bash
+npx aiblueprint-cli@latest agents setup
+```
+
+Install only this skill:
+
+```bash
+npx skills@latest add Melvynx/aiblueprint --skill find-docs
+```
